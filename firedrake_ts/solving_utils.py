@@ -370,7 +370,7 @@ class _TSContext(_SNESContext):
                         field=field, V=V, g=bc.function_arg, sub_domain=bc.sub_domain
                     )
                 elif isinstance(bc, EquationBC):
-                    bc_temp = bc.reconstruct(field, V, subu, u)
+                    bc_temp = bc.reconstruct(V, subu, u, field, problem.is_linear)
                 if bc_temp is not None:
                     bcs.append(bc_temp)
             new_problem = DAEP(
