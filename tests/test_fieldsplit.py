@@ -23,8 +23,19 @@ FIELDSPLIT = {
 }
 
 
-def _coupled(with_G):
-    """Two diffusing fields on a mixed space, optionally IMEX-split."""
+def _exchange(a, b, va, vb):
+    """An exchange between the two fields, with a term in each."""
+    return -inner(a - b, va) * dx + inner(a - b, vb) * dx
+
+
+def _source_of_a(a, b, va, vb):
+    """A source of the first field, with no term in the second."""
+    return -inner(a - b, va) * dx
+
+
+def _coupled(G=None):
+    """Two diffusing fields on a mixed space, IMEX-split if ``G`` builds the
+    explicit part from the fields and their test functions."""
     mesh = UnitIntervalMesh(8)
     V = FunctionSpace(mesh, "P", 1)
     W = V * V
@@ -41,15 +52,15 @@ def _coupled(with_G):
         + inner(bdot, vb) * dx
         + inner(grad(b), grad(vb)) * dx
     )
-    G = (-inner(a - b, va) * dx + inner(a - b, vb) * dx) if with_G else None
+    G = G(a, b, va, vb) if G else None
     problem = firedrake_ts.DAEProblem(F, w, wdot, (0.0, 0.2), G=G)
     return firedrake_ts.DAESolver(
         problem, solver_parameters=FIELDSPLIT, options_prefix=""
     ), w
 
 
-@pytest.mark.parametrize("with_G", [False, True])
-def test_fieldsplit_solve_runs(with_G):
+@pytest.mark.parametrize("G", [None, _exchange, _source_of_a])
+def test_fieldsplit_solve_runs(G):
     """A full solve under pc_type: fieldsplit must complete and advance.
 
     Also covers "split() must not die on DAEProblem's attribute names", which
@@ -58,7 +69,7 @@ def test_fieldsplit_solve_runs(with_G):
     ``split()`` fails this test too. Only its ``len(splits) == 2`` assertion
     was not implied, so it is kept here.
     """
-    solver, w = _coupled(with_G)
+    solver, w = _coupled(G)
     assert len(solver._ctx.split([[0], [1]])) == 2
     solver.solve()
     assert solver.ts.getStepNumber() > 0

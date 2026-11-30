@@ -112,7 +112,9 @@ class DAEProblem:
         self.udot = udot
         self.tspan = tspan
         self.F = F
-        self.G = G
+        # A zero G, such as the split of G in a field where it has no term,
+        # is no G: derivative() cannot differentiate a ZeroBaseForm.
+        self.G = None if isinstance(G, ufl.ZeroBaseForm) else G
 
         if not isinstance(self.u_restrict, function.Function):
             raise TypeError(
@@ -139,7 +141,7 @@ class DAEProblem:
         self.Jp = self._resolve_jacobian(Jp)
 
         # Derive the Jacobian for the G residual
-        self.dGdu = ufl_expr.derivative(G, u) if G is not None else None
+        self.dGdu = ufl_expr.derivative(self.G, u) if self.G is not None else None
 
         # Argument checking
         check_pde_args(self.F, self.G, self.J, self.Jp)
