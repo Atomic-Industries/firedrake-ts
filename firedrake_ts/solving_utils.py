@@ -152,6 +152,9 @@ class _TSContext(_SNESContext):
     :arg pmat_type: Indicates whether the preconditioner (if present) is assembled
         monolithically ('aij'), as a block sparse matrix ('nest') or
         matrix-free (as :class:`~.ImplicitMatrix`, 'matfree').
+    :arg sub_mat_type: The matrix type of the blocks of a 'nest' Jacobian.
+    :arg sub_pmat_type: The matrix type of the blocks of a 'nest'
+        preconditioner.
     :arg appctx: Any extra information used in the assembler.  For the
         matrix-free case this will contain the Newton state in
         ``"state"``.
@@ -182,12 +185,31 @@ class _TSContext(_SNESContext):
     Firedrake level information.
     """
 
+    def __new__(cls, problem=None, *args, **kwargs):
+        r"""Build a plain :class:`_SNESContext` unless ``problem`` is a DAE.
+
+        PMG builds its coarse context as ``type(ctx)(problem, ...)`` around a
+        :class:`~.NonlinearVariationalProblem`. That level is a linear solve in
+        the Jacobian ``sigma*dF/du_t + dF/du``, whose forms hold the shift
+        Constant of the fine problem, so a plain :class:`_SNESContext` serves,
+        as :meth:`~_SNESContext.reconstruct` returns for geometric multigrid.
+        Latest Firedrake (2026.10.0) calls ``reconstruct`` in PMG too, so this
+        can be deleted once the required Firedrake version is bumped.
+        """
+        from firedrake_ts.ts_solver import DAEProblem
+
+        if problem is None or isinstance(problem, DAEProblem):
+            return super().__new__(cls)
+        return _SNESContext(problem, *args, **kwargs)
+
     @PETSc.Log.EventDecorator()
     def __init__(
         self,
         problem,
         mat_type,
         pmat_type,
+        sub_mat_type=None,
+        sub_pmat_type=None,
         appctx=None,
         pre_jacobian_callback=None,
         pre_function_callback=None,
@@ -203,6 +225,8 @@ class _TSContext(_SNESContext):
             problem,
             mat_type,
             pmat_type,
+            sub_mat_type=sub_mat_type,
+            sub_pmat_type=sub_pmat_type,
             appctx=appctx,
             pre_jacobian_callback=pre_jacobian_callback,
             pre_function_callback=pre_function_callback,
@@ -376,11 +400,16 @@ class _TSContext(_SNESContext):
                 time=problem.time,
             )
             new_problem._constant_jacobian = problem._constant_jacobian
+            # J and Jp, split from the parent, already hold its shift; share
+            # the Constant so that the split context reads the same value.
+            new_problem.shift = problem.shift
             splits.append(
                 type(self)(
                     new_problem,
                     mat_type=self.mat_type,
                     pmat_type=self.pmat_type,
+                    sub_mat_type=self.sub_mat_type,
+                    sub_pmat_type=self.sub_pmat_type,
                     appctx=self.appctx,
                     transfer_manager=self.transfer_manager,
                 )
@@ -452,6 +481,7 @@ class _TSContext(_SNESContext):
             Xdot.copy(v)
 
         ctx._time.assign(t)
+        ctx._inject_state_into_pmg_levels()
 
         if ctx._pre_jacobian_callback is not None:
             ctx._pre_jacobian_callback(X, Xdot)
@@ -470,6 +500,29 @@ class _TSContext(_SNESContext):
         ctx.set_nullspace(ctx._nullspace, ises, transpose=False, near=False)
         ctx.set_nullspace(ctx._nullspace_T, ises, transpose=True, near=False)
         ctx.set_nullspace(ctx._near_nullspace, ises, transpose=False, near=True)
+
+    def _inject_state_into_pmg_levels(self):
+        r"""Inject the state of this context, and of its splits, into the
+        levels of their p-multigrid hierarchies.
+
+        PMG injects the state into its levels only when the solver enters the
+        DM hooks, once per solve or step, but a Jacobian that depends on the
+        state changes at each Newton iteration and stage. A geometric level
+        needs nothing here: it injects its own state when it assembles.
+        """
+        contexts = [self]
+        while contexts:
+            ctx = contexts.pop()
+            contexts.extend(chain.from_iterable(ctx._splits.values()))
+            fine, coarse = ctx, ctx._coarse
+            while coarse is not None and coarse._fine is None:
+                # As the setup hook of PMG does
+                if coarse._x in coarse.J.coefficients():
+                    fdm = fine._x.function_space().dm
+                    cdm = coarse._x.function_space().dm
+                    with fine._x.dat.vec_ro as xf, coarse._x.dat.vec_wo as xc:
+                        cdm.createInjection(fdm).mult(xf, xc)
+                fine, coarse = coarse, coarse._coarse
 
     @staticmethod
     def form_rhs_function(ts, t, X, G):
