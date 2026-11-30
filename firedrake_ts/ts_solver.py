@@ -194,16 +194,9 @@ class DAEProblem:
                 "A DAEProblem rediscretises only the Jacobian of a stage; "
                 "pass the residual F of the new problem."
             )
-        stage = NonlinearVariationalProblem(
-            self.F,
-            self.u_restrict,
-            bcs=self.bcs,
-            J=self.J,
-            Jp=self.Jp,
-            form_compiler_parameters=self.form_compiler_parameters,
-            is_linear=self.is_linear,
-        )
-        return stage.rediscretise(F=F, **kwargs)
+        # The stage system is a NonlinearVariationalProblem in all that its
+        # rediscretise() reads: the forms, the solution, and the BCs.
+        return NonlinearVariationalProblem.rediscretise(self, F=F, **kwargs)
 
     def dirichlet_bcs(self):
         for bc in self.bcs:
