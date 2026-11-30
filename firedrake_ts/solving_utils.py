@@ -193,9 +193,8 @@ class _TSContext(_SNESContext):
         the Jacobian ``sigma*dF/du_t + dF/du``, whose forms hold the shift
         Constant of the fine problem, so a plain :class:`_SNESContext` serves,
         as :meth:`~_SNESContext.reconstruct` returns for geometric multigrid.
-        Upstream Firedrake now calls ``reconstruct`` in PMG too; this can go
-        once the pinned Firedrake does. ``copy`` and ``pickle`` call
-        ``__new__`` without a problem, which builds the class itself.
+        Latest Firedrake (2026.10.0) calls ``reconstruct`` in PMG too, so this
+        can be deleted once the required Firedrake version is bumped.
         """
         from firedrake_ts.ts_solver import DAEProblem
 
