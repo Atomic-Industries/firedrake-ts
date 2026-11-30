@@ -869,14 +869,8 @@ class ARKSSP:
 
     # -- SNES callbacks -------------------------------------------------------
 
-    def formSNESFunction(self, args):
-        """Stage residual.
-
-        NOTE the signature: libpetsc4py calls this as ``formSNESFunction(args)``
-        with the four-tuple as ONE positional argument, unlike
-        ``formSNESJacobian(*args)``.
-        """
-        _snes, x, f, ts = args
+    def formSNESFunction(self, snes, x, f, ts):
+        """Stage residual."""
         xdot = self._rhs
         x.copy(xdot)
         xdot.axpy(-1.0, self._Z)

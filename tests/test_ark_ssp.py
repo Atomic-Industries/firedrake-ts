@@ -503,7 +503,7 @@ def test_frozen_rows_residual_constrains_the_stage_solve():
         # dmhooks.get_appctx(dm), which is only populated inside the same
         # add_hooks context DAESolver opens around its own solve().
         with dmhooks.add_hooks(solver.ts.getDM(), solver, appctx=solver._ctx):
-            ctx.formSNESFunction((solver.snes, vec, f, solver.ts))
+            ctx.formSNESFunction(solver.snes, vec, f, solver.ts)
         return f.getArray(readonly=True)[local].copy()
 
     # At the pinned value the constraint is satisfied, so its residual is zero.
