@@ -38,7 +38,7 @@ jobs:
     name: Unit test
     runs-on: ubuntu-latest
     container:
-      image: docker://firedrakeproject/firedrake-vanilla-default:2026.4.1
+      image: docker://firedrakeproject/firedrake-vanilla-default:2026.10.0
       options: --user root
 
     env:
