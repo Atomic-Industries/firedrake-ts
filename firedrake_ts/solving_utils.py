@@ -583,41 +583,6 @@ class _TSContext(_SNESContext):
         ctx.set_nullspace(ctx._nullspace_T, ises, transpose=True, near=False)
         ctx.set_nullspace(ctx._near_nullspace, ises, transpose=False, near=True)
 
-    @staticmethod
-    def compute_operators(ksp, J, P):
-        r"""Form the Jacobian for this problem
-
-        :arg ksp: a PETSc KSP object
-        :arg J: the Jacobian (a Mat)
-        :arg P: the preconditioner matrix (a Mat)
-        """
-        from firedrake.bcs import DirichletBC
-
-        dm = ksp.getDM()
-        ctx = dmhooks.get_appctx(dm)
-        problem = ctx._problem
-        assert J.handle == ctx._jac.petscmat.handle
-        # TODO: Check how to use constant jacobian properly for TS
-        if problem._constant_jacobian and ctx._jacobian_assembled:
-            # Don't need to do any work with a constant jacobian
-            # that's already assembled
-            return
-        ctx._jacobian_assembled = True
-
-        fine = ctx._fine
-        if fine is not None:
-            manager = dmhooks.get_transfer_manager(fine._x.function_space().dm)
-            manager.inject(fine._x, ctx._x)
-
-            for bc in chain(*ctx._problem.bcs):
-                if isinstance(bc, DirichletBC):
-                    bc.apply(ctx._x)
-
-        ctx._assemble_jac(ctx._jac)
-        if ctx.Jp is not None:
-            assert P.handle == ctx._pjac.petscmat.handle
-            ctx._assemble_pjac(ctx._pjac)
-
     @cached_property
     def _G(self):
         return cofunction.Cofunction(self.G.arguments()[0].function_space().dual())
