@@ -401,6 +401,9 @@ class _TSContext(_SNESContext):
                 time=problem.time,
             )
             new_problem._constant_jacobian = problem._constant_jacobian
+            # J and Jp, split from the parent, already hold its shift; share
+            # the Constant so that the split context reads the same value.
+            new_problem.shift = problem.shift
             splits.append(
                 type(self)(
                     new_problem,
@@ -479,6 +482,7 @@ class _TSContext(_SNESContext):
             Xdot.copy(v)
 
         ctx._time.assign(t)
+        ctx._inject_state_into_pmg_levels()
 
         if ctx._pre_jacobian_callback is not None:
             ctx._pre_jacobian_callback(X, Xdot)
@@ -497,6 +501,29 @@ class _TSContext(_SNESContext):
         ctx.set_nullspace(ctx._nullspace, ises, transpose=False, near=False)
         ctx.set_nullspace(ctx._nullspace_T, ises, transpose=True, near=False)
         ctx.set_nullspace(ctx._near_nullspace, ises, transpose=False, near=True)
+
+    def _inject_state_into_pmg_levels(self):
+        r"""Inject the state of this context, and of its splits, into the
+        levels of their p-multigrid hierarchies.
+
+        PMG injects the state into its levels only when the solver enters the
+        DM hooks, once per solve or step, but a Jacobian that depends on the
+        state changes at each Newton iteration and stage. A geometric level
+        needs nothing here: it injects its own state when it assembles.
+        """
+        contexts = [self]
+        while contexts:
+            ctx = contexts.pop()
+            contexts.extend(chain.from_iterable(ctx._splits.values()))
+            fine, coarse = ctx, ctx._coarse
+            while coarse is not None and coarse._fine is None:
+                # As the setup hook of PMG does
+                if coarse._x in coarse.J.coefficients():
+                    fdm = fine._x.function_space().dm
+                    cdm = coarse._x.function_space().dm
+                    with fine._x.dat.vec_ro as xf, coarse._x.dat.vec_wo as xc:
+                        cdm.createInjection(fdm).mult(xf, xc)
+                fine, coarse = coarse, coarse._coarse
 
     @staticmethod
     def form_rhs_function(ts, t, X, G):
