@@ -257,6 +257,8 @@ class DAESolver(OptionsManager):
         # Allow anything, interpret "matfree" as matrix_free.
         mat_type = self.parameters.get("mat_type")
         pmat_type = self.parameters.get("pmat_type")
+        sub_mat_type = self.parameters.get("sub_mat_type")
+        sub_pmat_type = self.parameters.get("sub_pmat_type")
         matfree = mat_type == "matfree"
         pmatfree = pmat_type == "matfree"
 
@@ -266,6 +268,8 @@ class DAESolver(OptionsManager):
             problem,
             mat_type=mat_type,
             pmat_type=pmat_type,
+            sub_mat_type=sub_mat_type,
+            sub_pmat_type=sub_pmat_type,
             appctx=appctx,
             pre_jacobian_callback=pre_j_callback,
             pre_function_callback=pre_f_callback,

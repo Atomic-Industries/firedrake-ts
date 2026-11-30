@@ -152,6 +152,9 @@ class _TSContext(_SNESContext):
     :arg pmat_type: Indicates whether the preconditioner (if present) is assembled
         monolithically ('aij'), as a block sparse matrix ('nest') or
         matrix-free (as :class:`~.ImplicitMatrix`, 'matfree').
+    :arg sub_mat_type: The matrix type of the blocks of a 'nest' Jacobian.
+    :arg sub_pmat_type: The matrix type of the blocks of a 'nest'
+        preconditioner.
     :arg appctx: Any extra information used in the assembler.  For the
         matrix-free case this will contain the Newton state in
         ``"state"``.
@@ -188,6 +191,8 @@ class _TSContext(_SNESContext):
         problem,
         mat_type,
         pmat_type,
+        sub_mat_type=None,
+        sub_pmat_type=None,
         appctx=None,
         pre_jacobian_callback=None,
         pre_function_callback=None,
@@ -203,6 +208,8 @@ class _TSContext(_SNESContext):
             problem,
             mat_type,
             pmat_type,
+            sub_mat_type=sub_mat_type,
+            sub_pmat_type=sub_pmat_type,
             appctx=appctx,
             pre_jacobian_callback=pre_jacobian_callback,
             pre_function_callback=pre_function_callback,
@@ -381,6 +388,8 @@ class _TSContext(_SNESContext):
                     new_problem,
                     mat_type=self.mat_type,
                     pmat_type=self.pmat_type,
+                    sub_mat_type=self.sub_mat_type,
+                    sub_pmat_type=self.sub_pmat_type,
                     appctx=self.appctx,
                     transfer_manager=self.transfer_manager,
                 )

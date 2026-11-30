@@ -116,3 +116,30 @@ def test_supplied_jacobian_of_the_shift_solves_a_pure_ode():
     ).solve()
 
     assert float(u.dat.data_ro[0]) == pytest.approx(np.exp(-1.0), abs=1e-4)
+
+
+def test_sub_mat_type_reaches_blocks():
+    """``sub_mat_type`` sets the type of the blocks of a nest Jacobian.
+
+    The first block is vector valued, since Firedrake stores a scalar block
+    as AIJ whatever the type requested, and BAIJ is the default."""
+    mesh = UnitSquareMesh(4, 4)
+    V = FunctionSpace(mesh, "P", 1)
+    W = VectorFunctionSpace(mesh, "P", 1) * V
+    w, wdot = Function(W), Function(W)
+    (a, _), (adot, bdot) = split(w), split(wdot)
+    va, vb = TestFunctions(W)
+    F = inner(adot, va) * dx + inner(a, va) * dx + inner(bdot, vb) * dx
+    problem = firedrake_ts.DAEProblem(F, w, wdot, (0.0, 0.1))
+    solver = firedrake_ts.DAESolver(
+        problem,
+        solver_parameters={
+            "ts_type": "beuler",
+            "ts_time_step": 0.1,
+            "mat_type": "nest",
+            "sub_mat_type": "aij",
+        },
+    )
+    solver.solve()
+    block = solver._ctx._jac.petscmat.getNestSubMatrix(0, 0)
+    assert block.getType() in ("seqaij", "mpiaij")
