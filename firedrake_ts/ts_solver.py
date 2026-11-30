@@ -110,6 +110,11 @@ class DAEProblem:
         self.Jp_eq_J = Jp is None
 
         self.u_restrict = u
+        # A DAE has no objective for SNES to minimize, and its spaces keep the
+        # Dirichlet nodes. _SNESContext reads both, as it would from a
+        # NonlinearVariationalProblem.
+        self.E = None
+        self.restrict = False
         self.udot = udot
         self.tspan = tspan
         self.F = F
