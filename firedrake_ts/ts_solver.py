@@ -110,6 +110,11 @@ class DAEProblem:
         self.Jp_eq_J = Jp is None
 
         self.u_restrict = u
+        # A DAE has no objective for SNES to minimize, and its spaces keep the
+        # Dirichlet nodes. _SNESContext reads both, as it would from a
+        # NonlinearVariationalProblem.
+        self.E = None
+        self.restrict = False
         self.udot = udot
         self.tspan = tspan
         self.F = F
@@ -161,6 +166,38 @@ class DAEProblem:
         if callable(J):
             return J(self.shift)
         return J
+
+    def rediscretise(self, F=None, **kwargs):
+        r"""The linear system of one implicit stage, rediscretised.
+
+        p-multigrid builds each coarse level through this method. A stage of
+        an implicit integrator solves a system in the Jacobian
+        ``J = sigma*dF/du̇ + dF/du``, whose forms hold the shift ``sigma`` of
+        the integrator and the time derivative ``u̇``. The rediscretised
+        problem keeps both, so a coarse level follows the shift of each
+        step. ``u̇`` stays on the fine space, which suits a coarsening in
+        degree, where the fine and coarse spaces share one mesh.
+
+        :param F: the residual of the new problem. A stage residual cannot be
+            rediscretised from ``F(u̇, u)`` alone, because the integrator ties
+            ``u̇`` to ``u``, so ``F`` is required: p-multigrid as a
+            preconditioner passes a zero form, and p-multigrid as a nonlinear
+            solver, which would need a coarse residual, is not supported.
+        :param kwargs: the other arguments of
+            :meth:`~.NonlinearVariationalProblem.rediscretise`.
+        :returns: a :class:`~.NonlinearVariationalProblem`.
+        """
+        from firedrake import NonlinearVariationalProblem
+
+        if F is None:
+            raise NotImplementedError(
+                "A DAEProblem rediscretises only the Jacobian of a stage; "
+                "pass the residual F of the new problem."
+            )
+        # The stage system is a NonlinearVariationalProblem in all that its
+        # rediscretise() reads: F, J, Jp, E, u_restrict, bcs, is_linear, and
+        # form_compiler_parameters.
+        return NonlinearVariationalProblem.rediscretise(self, F=F, **kwargs)
 
     def dirichlet_bcs(self):
         for bc in self.bcs:

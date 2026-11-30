@@ -1,3 +1,4 @@
+import weakref
 from functools import cached_property
 from itertools import chain
 
@@ -185,23 +186,6 @@ class _TSContext(_SNESContext):
     Firedrake level information.
     """
 
-    def __new__(cls, problem=None, *args, **kwargs):
-        r"""Build a plain :class:`_SNESContext` unless ``problem`` is a DAE.
-
-        PMG builds its coarse context as ``type(ctx)(problem, ...)`` around a
-        :class:`~.NonlinearVariationalProblem`. That level is a linear solve in
-        the Jacobian ``sigma*dF/du_t + dF/du``, whose forms hold the shift
-        Constant of the fine problem, so a plain :class:`_SNESContext` serves,
-        as :meth:`~_SNESContext.reconstruct` returns for geometric multigrid.
-        Latest Firedrake (2026.10.0) calls ``reconstruct`` in PMG too, so this
-        can be deleted once the required Firedrake version is bumped.
-        """
-        from firedrake_ts.ts_solver import DAEProblem
-
-        if problem is None or isinstance(problem, DAEProblem):
-            return super().__new__(cls)
-        return _SNESContext(problem, *args, **kwargs)
-
     @PETSc.Log.EventDecorator()
     def __init__(
         self,
@@ -245,6 +229,8 @@ class _TSContext(_SNESContext):
 
         self.G = problem.G
         self.dGdu = problem.dGdu
+        # The state injection into each p-multigrid level, by coarse context
+        self._pmg_injections = weakref.WeakKeyDictionary()
 
         self.bcs_G = tuple(bc.extract_form("F") for bc in problem.bcs)
         self.bcs_dGdu = tuple(bc.extract_form("J") for bc in problem.bcs)
@@ -509,6 +495,9 @@ class _TSContext(_SNESContext):
         DM hooks, once per solve or step, but a Jacobian that depends on the
         state changes at each Newton iteration and stage. A geometric level
         needs nothing here: it injects its own state when it assembles.
+
+        PMG assembles a new injection operator at each request, so each is
+        built once and kept for the life of its level.
         """
         contexts = [self]
         while contexts:
@@ -518,10 +507,13 @@ class _TSContext(_SNESContext):
             while coarse is not None and coarse._fine is None:
                 # As the setup hook of PMG does
                 if coarse._x in coarse.J.coefficients():
-                    fdm = fine._x.function_space().dm
-                    cdm = coarse._x.function_space().dm
+                    inject = self._pmg_injections.get(coarse)
+                    if inject is None:
+                        fdm = fine._x.function_space().dm
+                        cdm = coarse._x.function_space().dm
+                        inject = self._pmg_injections[coarse] = cdm.createInjection(fdm)
                     with fine._x.dat.vec_ro as xf, coarse._x.dat.vec_wo as xc:
-                        cdm.createInjection(fdm).mult(xf, xc)
+                        inject.mult(xf, xc)
                 fine, coarse = coarse, coarse._coarse
 
     @staticmethod

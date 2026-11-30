@@ -1,6 +1,6 @@
 [project]
 name = "firedrake-ts"
-version = "0.3.0"
+version = "1.0.0"
 description = "PETSc TS interface for Firedrake: scalable solution of DAEs arising from time-dependent PDEs"
 readme = "README.md"
 license = "MIT"
