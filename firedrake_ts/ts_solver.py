@@ -195,7 +195,8 @@ class DAEProblem:
                 "pass the residual F of the new problem."
             )
         # The stage system is a NonlinearVariationalProblem in all that its
-        # rediscretise() reads: the forms, the solution, and the BCs.
+        # rediscretise() reads: F, J, Jp, E, u_restrict, bcs, is_linear, and
+        # form_compiler_parameters.
         return NonlinearVariationalProblem.rediscretise(self, F=F, **kwargs)
 
     def dirichlet_bcs(self):
