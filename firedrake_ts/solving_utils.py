@@ -185,6 +185,24 @@ class _TSContext(_SNESContext):
     Firedrake level information.
     """
 
+    def __new__(cls, problem=None, *args, **kwargs):
+        r"""Build a plain :class:`_SNESContext` unless ``problem`` is a DAE.
+
+        PMG builds its coarse context as ``type(ctx)(problem, ...)`` around a
+        :class:`~.NonlinearVariationalProblem`. That level is a linear solve in
+        the Jacobian ``sigma*dF/du_t + dF/du``, whose forms hold the shift
+        Constant of the fine problem, so a plain :class:`_SNESContext` serves,
+        as :meth:`~_SNESContext.reconstruct` returns for geometric multigrid.
+        Upstream Firedrake now calls ``reconstruct`` in PMG too; this can go
+        once the pinned Firedrake does. ``copy`` and ``pickle`` call
+        ``__new__`` without a problem, which builds the class itself.
+        """
+        from firedrake_ts.ts_solver import DAEProblem
+
+        if problem is None or isinstance(problem, DAEProblem):
+            return super().__new__(cls)
+        return _SNESContext(problem, *args, **kwargs)
+
     @PETSc.Log.EventDecorator()
     def __init__(
         self,

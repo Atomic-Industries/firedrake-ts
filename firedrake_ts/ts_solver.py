@@ -4,6 +4,7 @@ from itertools import chain
 
 import ufl
 from firedrake import dmhooks, function, slate, solving, ufl_expr
+from firedrake.assemble import _get_mat_type
 from firedrake.bcs import DirichletBC
 from firedrake.petsc import PETSc
 from petsctools import OptionsManager
@@ -254,10 +255,14 @@ class DAESolver(OptionsManager):
 
         super().__init__(parameters, options_prefix)
 
-        # Allow anything, interpret "matfree" as matrix_free.
-        mat_type = self.parameters.get("mat_type")
-        pmat_type = self.parameters.get("pmat_type")
-        sub_mat_type = self.parameters.get("sub_mat_type")
+        # Resolve the defaults here, as assembly would: PMG takes the mat_type
+        # of the context as the default of its levels.
+        mat_type, sub_mat_type = _get_mat_type(
+            self.parameters.get("mat_type"),
+            self.parameters.get("sub_mat_type"),
+            problem.J.arguments(),
+        )
+        pmat_type = self.parameters.get("pmat_type", mat_type)
         sub_pmat_type = self.parameters.get("sub_pmat_type")
         matfree = mat_type == "matfree"
         pmatfree = pmat_type == "matfree"
